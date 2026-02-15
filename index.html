@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>عداد ذكي احترافي</title>
+    <style>
+        :root {
+            --plus: #10b981; --minus: #ef4444; --reset: #64748b; --save: #6366f1; --total: #f59e0b;
+            --bg: #f8fafc; --card: #ffffff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+        body { background: var(--bg); display: flex; flex-direction: column; align-items: center; padding: 10px; gap: 10px; }
+        
+        .reset-all { background: var(--reset); color: white; border: none; padding: 12px; border-radius: 10px; font-weight: bold; cursor: pointer; width: 100%; max-width: 500px; margin-bottom: 5px; }
+
+        .row-container {
+            background: var(--card); border-radius: 15px; padding: 12px;
+            width: 100%; max-width: 500px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0; margin-bottom: 12px; position: relative;
+        }
+
+        .row-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #eee;
+        }
+        
+        .row-badge {
+            background: #1e293b; color: white; padding: 4px 12px;
+            border-radius: 20px; font-weight: bold; font-size: 0.8rem;
+        }
+
+        /* ألوان الصفوف */
+        .row-1 { border-right: 5px solid #6366f1; background: #f5f7ff; }
+        .row-2 { border-right: 5px solid #10b981; background: #f0fdf4; }
+        .row-3 { border-right: 5px solid #f59e0b; background: #fffbeb; }
+        .row-4 { border-right: 5px solid #ec4899; background: #fdf2f8; }
+
+        .view-section { display: none; }
+        .view-section.active { display: flex; flex-direction: row; align-items: center; gap: 5px; justify-content: space-between; }
+        .log-section.active { display: block; }
+
+        .field { display: flex; flex-direction: column; align-items: center; flex: 1; }
+        label { font-size: 8px; color: #64748b; font-weight: 800; margin-bottom: 2px; }
+        input { width: 100%; height: 35px; text-align: center; font-weight: 800; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; background: white; }
+        
+        .temp-val { color: var(--save); border-color: var(--save); } 
+        .total-val { color: var(--total); border-color: var(--total); }
+        .final-val { color: #be123c; border-color: #fecaca; background: #fff1f2; }
+
+        .btn-group { display: flex; flex-direction: column; gap: 3px; }
+        button.ctrl { width: 34px; padding: 5px 0; border: none; border-radius: 6px; color: white; font-size: 0.7rem; font-weight: bold; cursor: pointer; }
+        .btn-plus { background: var(--plus); }
+        .btn-minus { background: var(--minus); }
+        
+        .toggle-btn { background: white; color: #475569; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; cursor: pointer; font-weight: bold; }
+        .btn-save { background: var(--save); color: white; border: none; padding: 0 10px; height: 35px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.8rem; }
+
+        .log-container { max-height: 120px; overflow-y: auto; background: white; border: 1px solid #e2e8f0; border-radius: 8px; }
+        .log-table { width: 100%; border-collapse: collapse; font-size: 11px; direction: ltr; } /* جعل الجدول يسار لليمين للأرقام */
+        .log-table th, .log-table td { border-bottom: 1px solid #f1f5f9; padding: 8px; text-align: center; }
+
+        @media (max-width: 450px) {
+            input { font-size: 0.8rem; height: 30px; }
+            button.ctrl { width: 30px; }
+        }
+    </style>
+</head>
+<body>
+
+    <button class="reset-all" onclick="resetAll()">تصفير شامل للبيانات ↺</button>
+
+    <div id="main-app" style="width: 100%; display: flex; flex-direction: column; align-items: center;"></div>
+
+    <script>
+        const baseValue = 201;
+        let savedData = JSON.parse(localStorage.getItem('counterAppV4')) || {
+            1: { total: 0, logs: [] }, 2: { total: 0, logs: [] },
+            3: { total: 0, logs: [] }, 4: { total: 0, logs: [] }
+        };
+
+        const tempState = { 1: 0, 2: 0, 3: 0, 4: 0 };
+        const mainApp = document.getElementById('main-app');
+
+        function renderApp() {
+            mainApp.innerHTML = '';
+            for (let i = 1; i <= 4; i++) {
+                mainApp.innerHTML += `
+                    <div class="row-container row-${i}">
+                        <div class="row-header">
+                            <span class="row-badge">الصف #${i}</span>
+                            <div>
+                                <button class="toggle-btn" id="btn-show-log-${i}" onclick="toggleView(${i}, 'log')">📋 سجل</button>
+                                <button class="toggle-btn" id="btn-show-ctrl-${i}" style="display:none" onclick="toggleView(${i}, 'ctrl')">⬅ أزرار</button>
+                            </div>
+                        </div>
+
+                        <div class="view-section active" id="ctrl-section-${i}">
+                            <div class="btn-group">
+                                <button class="ctrl btn-plus" onclick="changeTemp(${i}, 1)">+1</button>
+                                <button class="ctrl btn-plus" onclick="changeTemp(${i}, 10)">+10</button>
+                            </div>
+                            <div class="field"><label>مؤقت</label><input type="text" id="temp${i}" class="temp-val" value="${tempState[i]}" readonly></div>
+                            <div class="btn-group">
+                                <button class="ctrl btn-minus" onclick="changeTemp(${i}, -1)">-1</button>
+                                <button class="ctrl btn-minus" onclick="changeTemp(${i}, -10)">-10</button>
+                            </div>
+                            <button class="btn-save" onclick="saveToLog(${i})">حفظ</button>
+                            <div class="field"><label>المجموع</label><input type="text" class="total-val" value="${savedData[i].total}" readonly></div>
+                            <div class="field"><label>الباقي</label><input type="text" class="final-val" value="${baseValue - savedData[i].total}" readonly></div>
+                        </div>
+
+                        <div class="view-section log-section" id="log-section-${i}">
+                            <div class="log-container">
+                                <table class="log-table">
+                                    <thead><tr><th>#</th><th>القيمة</th><th>الوقت</th></tr></thead>
+                                    <tbody>${renderLogs(i)}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function toggleView(idx, view) {
+            const ctrlSec = document.getElementById(`ctrl-section-${idx}`);
+            const logSec = document.getElementById(`log-section-${idx}`);
+            const btnLog = document.getElementById(`btn-show-log-${idx}`);
+            const btnCtrl = document.getElementById(`btn-show-ctrl-${idx}`);
+            if (view === 'log') {
+                ctrlSec.classList.remove('active'); logSec.classList.add('active');
+                btnLog.style.display = 'none'; btnCtrl.style.display = 'inline-block';
+            } else {
+                logSec.classList.remove('active'); ctrlSec.classList.add('active');
+                btnLog.style.display = 'inline-block'; btnCtrl.style.display = 'none';
+            }
+        }
+
+        function renderLogs(idx) {
+            if (savedData[idx].logs.length === 0) return '<tr><td colspan="3">لا توجد سجلات</td></tr>';
+            return savedData[idx].logs.map((log, index) => `
+                <tr>
+                    <td>${savedData[idx].logs.length - index}</td>
+                    <td style="color:${log.val > 0 ? 'green' : 'red'}; font-weight:bold">${log.val > 0 ? '+' : ''}${log.val}</td>
+                    <td>${log.time}</td>
+                </tr>
+            `).join('');
+        }
+
+        function changeTemp(idx, val) {
+            tempState[idx] += val;
+            document.getElementById('temp' + idx).value = tempState[idx];
+        }
+
+        function saveToLog(idx) {
+            const addedVal = tempState[idx];
+            if (addedVal === 0) return;
+            
+            // استخدام en-GB لضمان الأرقام اللاتينية (0-9)
+            const time = new Date().toLocaleTimeString('en-GB', {
+                hour: '2-digit', 
+                minute: '2-digit',
+                second: '2-digit'
+            });
+
+            savedData[idx].total += addedVal;
+            savedData[idx].logs.unshift({ val: addedVal, time: time });
+            localStorage.setItem('counterAppV4', JSON.stringify(savedData));
+            tempState[idx] = 0;
+            renderApp();
+        }
+
+        function resetAll() {
+            if(confirm("سيتم حذف كل البيانات نهائياً، هل أنت متأكد؟")) {
+                localStorage.removeItem('counterAppV4');
+                location.reload();
+            }
+        }
+        renderApp();
+    </script>
+</body>
+</html>
